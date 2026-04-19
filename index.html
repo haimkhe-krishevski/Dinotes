@@ -201,6 +201,37 @@
   .credit { font-size: 12px; color: #456; opacity: 0.75; margin-top: 10px; }
   .credit a { color: inherit; }
 
+  .settings-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    max-width: 440px;
+    background: rgba(255,255,255,0.78);
+    padding: 10px 14px;
+    border-radius: 8px;
+    gap: 12px;
+  }
+  .settings-row label { font-weight: 600; font-size: 14px; }
+  .settings-row select, .settings-row input {
+    padding: 6px 10px;
+    font-size: 14px;
+    border: 1px solid #999;
+    border-radius: 6px;
+    font-family: inherit;
+  }
+  .settings-row input[type="text"], .settings-row input[type="number"] { width: 120px; }
+  #midi-status { font-size: 12px; color: #345; text-align: center; }
+
+  .scores-list { width: 100%; max-width: 440px; background: rgba(255,255,255,0.78); padding: 12px 18px; border-radius: 8px; font-size: 14px; }
+  .scores-list ol { padding-left: 22px; }
+  .scores-list li { padding: 3px 0; }
+
+  .key.target {
+    box-shadow: 0 0 0 3px var(--accent), 0 4px 0 #bfbfbf, 0 6px 10px rgba(0,0,0,0.1);
+    transform: translateY(-1px);
+  }
+
   @media (max-width: 600px) {
     .key { height: 120px; }
     h1 { font-size: 20px; }
@@ -224,6 +255,47 @@
     <h2 style="font-size:20px">Pick a difficulty</h2>
     <div class="diff-row" id="diff-row"></div>
     <button class="menu-btn small" id="diff-back">Back</button>
+  </div>
+
+  <div id="settings-screen" class="screen hidden">
+    <h2 style="font-size:20px">Settings</h2>
+    <div class="settings-row">
+      <label>Note names</label>
+      <select id="set-note-names">
+        <option value="solfege">Do Re Mi</option>
+        <option value="letter">C D E</option>
+      </select>
+    </div>
+    <div class="settings-row">
+      <label>Display</label>
+      <select id="set-display">
+        <option value="staff">Sheet music</option>
+        <option value="keys">Piano keys (highlight)</option>
+      </select>
+    </div>
+    <div class="settings-row">
+      <label>MIDI input</label>
+      <select id="set-midi">
+        <option value="off">Off</option>
+        <option value="on">On</option>
+      </select>
+    </div>
+    <div class="settings-row">
+      <label>Player name</label>
+      <input id="set-name" type="text" maxlength="16" placeholder="you">
+    </div>
+    <div class="settings-row">
+      <label>Jump to level</label>
+      <input id="set-level" type="number" min="1" max="20" value="1">
+    </div>
+    <div id="midi-status">MIDI: off</div>
+    <button class="menu-btn small" id="set-save">Save &amp; back</button>
+  </div>
+
+  <div id="scores-screen" class="screen hidden">
+    <h2 style="font-size:20px">High scores</h2>
+    <div class="scores-list"><ol id="scores-list"><li>No scores yet</li></ol></div>
+    <button class="menu-btn small" id="scores-back">Back</button>
   </div>
 
   <div id="game-screen" class="screen hidden">
@@ -275,6 +347,20 @@
   };
   const MIDI_MAP = { 60: 'C', 62: 'D', 64: 'E', 65: 'F', 67: 'G', 69: 'A', 71: 'B', 72: 'C5' };
 
+  const NOTE_COLOR = {
+    C: '#e53935', D: '#fb8c00', E: '#fdd835',
+    F: '#43a047', G: '#26a69a', A: '#1e88e5',
+    B: '#8e24aa', C5: '#ef5350'
+  };
+
+  const DEFAULT_SETTINGS = {
+    noteNames: 'solfege',
+    display: 'staff',
+    midi: 'off',
+    playerName: 'you',
+    jumpToLevel: 1
+  };
+
   const GRAVITY = 0.9;
   const JUMP_V = -15;
   const CACTUS_W = 22;
@@ -316,6 +402,8 @@
   let audioCtx = null;
   let midiAccess = null;
   let midiOn = false;
+
+  let settings = loadSettings();
 
   const noteStaff = document.getElementById('note-staff');
   const overlay = document.getElementById('overlay');
@@ -365,7 +453,8 @@
     const note = pool[Math.floor(Math.random() * pool.length)];
     cactus = { x: W + 40, note, cleared: false, speed: speedForLevel(level) };
     renderStaff(note);
-    noteEl.textContent = SOLFEGE[note];
+    noteEl.textContent = noteLabel(note);
+    refreshPianoLabels();
   }
 
   function updateHud() {
@@ -378,6 +467,14 @@
   }
 
   function renderStaff(note) {
+    const diff = DIFFICULTIES[difficulty];
+    const forceStaff = difficulty === 'fast' || difficulty === 'crazy';
+    const showStaff = forceStaff || settings.display === 'staff';
+    if (!showStaff) { noteStaff.style.display = 'none'; return; }
+
+    const showColor = diff.hints !== 'none';
+    const showName = diff.hints === 'full';
+    const color = showColor ? NOTE_COLOR[note] : '#2c3e50';
     const y = STAFF_Y[note];
     const lines = [];
     for (let i = 0; i < 5; i++) {
@@ -386,10 +483,12 @@
     const ledger = note === 'C'
       ? `<line x1="38" y1="60" x2="58" y2="60" stroke="#2c3e50" stroke-width="1"/>` : '';
     const clef = `<text x="14" y="54" font-size="28" font-family="serif" font-style="italic" font-weight="bold" fill="#2c3e50">𝄞</text>`;
-    const head = `<ellipse cx="52" cy="${y}" rx="6" ry="4.5" fill="#2c3e50" transform="rotate(-18 52 ${y})"/>`;
-    const stem = `<line x1="57.5" y1="${y-2}" x2="57.5" y2="${y-26}" stroke="#2c3e50" stroke-width="1.6"/>`;
+    const head = `<ellipse cx="52" cy="${y}" rx="6" ry="4.5" fill="${color}" transform="rotate(-18 52 ${y})"/>`;
+    const stem = `<line x1="57.5" y1="${y-2}" x2="57.5" y2="${y-26}" stroke="${color}" stroke-width="1.6"/>`;
+    const nameLbl = showName
+      ? `<text x="45" y="84" font-size="10" font-weight="bold" text-anchor="middle" fill="${color}">${noteLabel(note)}</text>` : '';
     const bg = `<rect x="2" y="2" width="86" height="86" rx="6" fill="#ffffff" fill-opacity="0.9" stroke="#2c3e50" stroke-width="1"/>`;
-    noteStaff.innerHTML = bg + lines.join('') + ledger + clef + head + stem;
+    noteStaff.innerHTML = bg + lines.join('') + ledger + clef + head + stem + nameLbl;
     noteStaff.style.display = 'block';
   }
 
@@ -537,6 +636,33 @@
     try { localStorage.removeItem('dinopiano-checkpoint'); } catch (e) {}
   }
 
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem('dinopiano-settings');
+      if (raw) return Object.assign({}, DEFAULT_SETTINGS, JSON.parse(raw));
+    } catch (e) {}
+    return Object.assign({}, DEFAULT_SETTINGS);
+  }
+
+  function saveSettings() {
+    try { localStorage.setItem('dinopiano-settings', JSON.stringify(settings)); } catch (e) {}
+  }
+
+  function loadHighScores() {
+    try {
+      const raw = localStorage.getItem('dinopiano-highscores');
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return [];
+  }
+
+  function addHighScore(entry) {
+    const all = loadHighScores();
+    all.push(entry);
+    all.sort((a, b) => b.score - a.score);
+    try { localStorage.setItem('dinopiano-highscores', JSON.stringify(all.slice(0, 10))); } catch (e) {}
+  }
+
   function refreshContinueButton() {
     const cp = loadCheckpoint();
     const btn = document.getElementById('btn-continue');
@@ -668,6 +794,13 @@
     gameActive = false;
     noteStaff.style.display = 'none';
     if (won) clearCheckpoint();
+    addHighScore({
+      name: settings.playerName || 'you',
+      score,
+      level: won ? MAX_LEVEL : level,
+      difficulty,
+      date: Date.now()
+    });
     overlayTitle.textContent = won ? 'You won!' : 'Game Over';
     overlayMsg.textContent = `Final score: ${score} · Level ${level}`;
     overlay.classList.add('active');
@@ -681,12 +814,17 @@
     maxHearts = 3;
     streak = 0;
     multiplier = 1;
-    level = 1;
+    level = Math.max(1, Math.min(MAX_LEVEL, settings.jumpToLevel || 1));
     notesClearedThisLevel = 0;
     continueMode = false;
     heartLostBeforeL4 = false;
     l4BonusGiven = false;
     continueBonusesGiven = 0;
+    // jumpToLevel is consumed once
+    if (settings.jumpToLevel !== 1) {
+      settings.jumpToLevel = 1;
+      saveSettings();
+    }
     dino.y = GROUND_Y; dino.vy = 0; dino.jumping = false;
     overlay.classList.remove('active');
     updateHud();
@@ -735,6 +873,21 @@
   }
 
   // --- piano ---
+  function noteLabel(n) {
+    if (settings.noteNames === 'letter') return n === 'C5' ? 'C↑' : n;
+    return SOLFEGE[n];
+  }
+
+  function lighten(hex, mix) {
+    const r = parseInt(hex.substr(1,2), 16);
+    const g = parseInt(hex.substr(3,2), 16);
+    const b = parseInt(hex.substr(5,2), 16);
+    const mr = Math.round(r + (255 - r) * mix);
+    const mg = Math.round(g + (255 - g) * mix);
+    const mb = Math.round(b + (255 - b) * mix);
+    return `rgb(${mr},${mg},${mb})`;
+  }
+
   function buildPiano() {
     const pianoEl = document.getElementById('piano');
     pianoEl.innerHTML = '';
@@ -744,7 +897,6 @@
       key.dataset.note = n;
       const label = document.createElement('div');
       label.className = 'label';
-      label.textContent = SOLFEGE[n];
       const sub = document.createElement('div');
       sub.className = 'sub';
       sub.textContent = KB_LABELS[i];
@@ -754,6 +906,31 @@
       key.addEventListener('touchstart', (e) => { e.preventDefault(); onPress(n); }, { passive: false });
       pianoEl.appendChild(key);
     });
+    refreshPianoLabels();
+  }
+
+  function refreshPianoLabels() {
+    const diff = DIFFICULTIES[difficulty];
+    const showColor = diff.hints !== 'none';
+    const showName = diff.hints === 'full';
+    document.querySelectorAll('.key').forEach((el) => {
+      const n = el.dataset.note;
+      const label = el.querySelector('.label');
+      label.textContent = showName ? noteLabel(n) : '';
+      if (showColor) {
+        el.style.background = `linear-gradient(180deg, ${lighten(NOTE_COLOR[n], 0.65)} 0%, ${lighten(NOTE_COLOR[n], 0.3)} 100%)`;
+        el.style.borderColor = NOTE_COLOR[n];
+      } else {
+        el.style.background = '';
+        el.style.borderColor = '';
+      }
+      el.classList.remove('target');
+    });
+    const useKeyHighlight = settings.display === 'keys' && (difficulty === 'easy' || difficulty === 'normal');
+    if (useKeyHighlight && cactus && !cactus.cleared) {
+      const target = document.querySelector(`.key[data-note="${cactus.note}"]`);
+      if (target) target.classList.add('target');
+    }
   }
 
   function flashKey(n) {
@@ -795,11 +972,55 @@
     document.getElementById('start-screen').classList.toggle('hidden', name !== 'start');
     document.getElementById('difficulty-screen').classList.toggle('hidden', name !== 'difficulty');
     document.getElementById('game-screen').classList.toggle('hidden', name !== 'game');
+    document.getElementById('settings-screen').classList.toggle('hidden', name !== 'settings');
+    document.getElementById('scores-screen').classList.toggle('hidden', name !== 'scores');
     if (name !== 'game') {
       gameActive = false;
       overlay.classList.remove('active');
       noteStaff.style.display = 'none';
     }
+  }
+
+  function openSettings() {
+    document.getElementById('set-note-names').value = settings.noteNames;
+    document.getElementById('set-display').value = settings.display;
+    document.getElementById('set-midi').value = settings.midi;
+    document.getElementById('set-name').value = settings.playerName;
+    document.getElementById('set-level').value = settings.jumpToLevel;
+    setMidiStatus(midiOn ? `MIDI: ${midiInputCount()} device(s) connected` : 'MIDI: off');
+    showScreen('settings');
+  }
+
+  function saveAndCloseSettings() {
+    const wasMidi = settings.midi;
+    settings.noteNames = document.getElementById('set-note-names').value;
+    settings.display = document.getElementById('set-display').value;
+    settings.midi = document.getElementById('set-midi').value;
+    settings.playerName = (document.getElementById('set-name').value || 'you').slice(0, 16);
+    const lvl = parseInt(document.getElementById('set-level').value, 10);
+    settings.jumpToLevel = Math.max(1, Math.min(MAX_LEVEL, isNaN(lvl) ? 1 : lvl));
+    saveSettings();
+    if (settings.midi === 'on' && wasMidi !== 'on') enableMIDI();
+    refreshPianoLabels();
+    showScreen('start');
+  }
+
+  function openScores() {
+    const list = document.getElementById('scores-list');
+    const all = loadHighScores();
+    if (!all.length) {
+      list.innerHTML = '<li>No scores yet</li>';
+    } else {
+      list.innerHTML = all.map(s => {
+        const d = DIFFICULTIES[s.difficulty] ? DIFFICULTIES[s.difficulty].name : s.difficulty;
+        return `<li>${escapeHtml(s.name)} — ${s.score} pts · L${s.level} · ${d}</li>`;
+      }).join('');
+    }
+    showScreen('scores');
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
   function backToMenu() {
@@ -837,17 +1058,16 @@
     showScreen('difficulty');
   });
   document.getElementById('btn-continue').addEventListener('click', startContinue);
-  document.getElementById('btn-settings').addEventListener('click', () => {
-    // filled in later
-  });
-  document.getElementById('btn-scores').addEventListener('click', () => {
-    // filled in later
-  });
+  document.getElementById('btn-settings').addEventListener('click', openSettings);
+  document.getElementById('btn-scores').addEventListener('click', openScores);
   document.getElementById('diff-back').addEventListener('click', () => showScreen('start'));
+  document.getElementById('set-save').addEventListener('click', saveAndCloseSettings);
+  document.getElementById('scores-back').addEventListener('click', () => showScreen('start'));
 
   buildPiano();
   updateHud();
   refreshContinueButton();
+  if (settings.midi === 'on') enableMIDI();
   showScreen('start');
   loop();
 })();
