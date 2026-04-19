@@ -142,36 +142,114 @@
     font-weight: 600;
   }
 
+  .screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 800px;
+    gap: 12px;
+  }
+  .hidden { display: none !important; }
+  .intro {
+    font-size: 14px;
+    color: #445;
+    max-width: 440px;
+    text-align: center;
+    line-height: 1.5;
+  }
+  .menu-btn {
+    padding: 14px 28px;
+    font-size: 17px;
+    font-weight: 600;
+    background: white;
+    border: 2px solid var(--text);
+    border-radius: 10px;
+    cursor: pointer;
+    min-width: 240px;
+    box-shadow: 0 3px 0 #bbb;
+    transition: transform 0.05s, box-shadow 0.05s;
+  }
+  .menu-btn:hover { background: #fffce0; }
+  .menu-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #bbb; }
+  .menu-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .menu-btn.small { min-width: 160px; padding: 10px 20px; font-size: 14px; }
+
+  .diff-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 620px;
+  }
+  .diff-btn {
+    width: 140px;
+    padding: 16px 14px;
+    text-align: center;
+    cursor: pointer;
+    border: 2px solid var(--text);
+    border-radius: 10px;
+    background: white;
+    box-shadow: 0 3px 0 #bbb;
+    font-family: inherit;
+    color: inherit;
+  }
+  .diff-btn:hover { background: #fffce0; }
+  .diff-btn b { display: block; font-size: 18px; margin-bottom: 6px; }
+  .diff-btn span { font-size: 12px; color: #666; }
+
+  .credit { font-size: 12px; color: #456; opacity: 0.75; margin-top: 10px; }
+  .credit a { color: inherit; }
+
   @media (max-width: 600px) {
     .key { height: 120px; }
     h1 { font-size: 20px; }
+    .menu-btn { min-width: 200px; padding: 12px 18px; font-size: 15px; }
   }
 </style>
 </head>
 <body>
   <h1>Dino Piano</h1>
-  <div class="hud">
-    <div class="hud-left">
-      <div class="hearts" id="hearts">&#9829;&#9829;&#9829;</div>
-    </div>
-    <div class="hud-center">
-      <div class="level-info"><span id="level-text">Level 1</span> &middot; <span id="note-text">Do</span></div>
-    </div>
-    <div class="hud-right">
-      <div class="score"><span id="score">0</span><span class="mult" id="mult">1x</span></div>
-    </div>
+
+  <div id="start-screen" class="screen">
+    <p class="intro">Learn to read music by making the dino jump. When a cactus slides in, play the matching piano key before it reaches you.</p>
+    <button class="menu-btn" id="btn-new">New Game</button>
+    <button class="menu-btn" id="btn-continue" disabled>Continue</button>
+    <button class="menu-btn" id="btn-settings">Settings</button>
+    <button class="menu-btn" id="btn-scores">High Scores</button>
+    <p class="credit">inspired by <a href="https://pianopatrol.com" target="_blank" rel="noopener">pianopatrol.com</a></p>
   </div>
-  <div class="game-area">
-    <canvas id="game" width="800" height="280"></canvas>
-    <svg class="note-staff" id="note-staff" viewBox="0 0 90 90" xmlns="http://www.w3.org/2000/svg"></svg>
-    <div class="overlay" id="overlay">
-      <div class="big" id="overlay-title">Game Over</div>
-      <div class="small" id="overlay-msg"></div>
-      <button id="overlay-btn">Play again</button>
-    </div>
+
+  <div id="difficulty-screen" class="screen hidden">
+    <h2 style="font-size:20px">Pick a difficulty</h2>
+    <div class="diff-row" id="diff-row"></div>
+    <button class="menu-btn small" id="diff-back">Back</button>
   </div>
-  <div class="piano" id="piano"></div>
-  <div class="hint">keyboard: A S D F G H J K</div>
+
+  <div id="game-screen" class="screen hidden">
+    <div class="hud">
+      <div class="hud-left">
+        <div class="hearts" id="hearts">&#9829;&#9829;&#9829;</div>
+      </div>
+      <div class="hud-center">
+        <div class="level-info"><span id="level-text">Level 1</span> &middot; <span id="note-text">Do</span></div>
+      </div>
+      <div class="hud-right">
+        <div class="score"><span id="score">0</span><span class="mult" id="mult">1x</span></div>
+      </div>
+    </div>
+    <div class="game-area">
+      <canvas id="game" width="800" height="280"></canvas>
+      <svg class="note-staff" id="note-staff" viewBox="0 0 90 90" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="overlay" id="overlay">
+        <div class="big" id="overlay-title">Game Over</div>
+        <div class="small" id="overlay-msg"></div>
+        <button id="overlay-btn">Back to menu</button>
+      </div>
+    </div>
+    <div class="piano" id="piano"></div>
+    <div class="hint">keyboard: A S D F G H J K &middot; Esc to quit</div>
+  </div>
 
 <script>
 (() => {
@@ -195,22 +273,34 @@
   const JUMP_V = -15;
   const CACTUS_W = 22;
   const CACTUS_H = 42;
-  const CACTUS_SPEED = 3.0;
+
+  const DIFFICULTIES = {
+    easy:   { name: 'Easy',   speed: 2.0, points: 2, window: 0.25, hints: 'full' },
+    normal: { name: 'Normal', speed: 3.0, points: 4, window: 0.18, hints: 'full' },
+    fast:   { name: 'Fast',   speed: 4.2, points: 6, window: 0.12, hints: 'color-name' },
+    crazy:  { name: 'Crazy',  speed: 6.2, points: 8, window: 0.07, hints: 'none' }
+  };
+  const DIFF_BLURBS = {
+    easy: 'Slow · full hints',
+    normal: 'Medium · full hints',
+    fast: 'Quick · fewer hints',
+    crazy: 'Very fast · no hints'
+  };
+  const NOTES_PER_LEVEL = 8;
+  const MAX_LEVEL = 20;
 
   const dino = { x: 80, y: GROUND_Y, vy: 0, jumping: false };
   let cactus = null;
   let frame = 0;
-  let gameActive = true;
-
-  // Hit zone: last 18% of canvas width before the dino's right edge.
-  const HIT_WINDOW = 0.18;
-  const POINTS_PER_NOTE = 4;
+  let gameActive = false;
+  let difficulty = 'normal';
 
   let score = 0;
   let hearts = 3;
   let streak = 0;
   let multiplier = 1;
   let level = 1;
+  let notesClearedThisLevel = 0;
 
   const noteStaff = document.getElementById('note-staff');
   const overlay = document.getElementById('overlay');
@@ -242,9 +332,23 @@
     }
   }
 
+  function notesForLevel(lv) {
+    if (lv >= 13) return NOTES;
+    if (lv >= 8) return ['C','D','E','F','G','A','B'];
+    if (lv >= 4) return ['C','D','E','F','G'];
+    return ['C','D','E'];
+  }
+
+  function speedForLevel(lv) {
+    const base = DIFFICULTIES[difficulty].speed;
+    if (lv < 13) return base;
+    return base * (1 + (lv - 12) * 0.08);
+  }
+
   function spawnCactus() {
-    const note = NOTES[Math.floor(Math.random() * 3)]; // for now C/D/E
-    cactus = { x: W + 40, note, cleared: false };
+    const pool = notesForLevel(level);
+    const note = pool[Math.floor(Math.random() * pool.length)];
+    cactus = { x: W + 40, note, cleared: false, speed: speedForLevel(level) };
     renderStaff(note);
     noteEl.textContent = SOLFEGE[note];
   }
@@ -350,7 +454,7 @@
   function update() {
     if (!gameActive) return;
     if (cactus) {
-      cactus.x -= CACTUS_SPEED;
+      cactus.x -= cactus.speed;
 
       const dinoLeft = dino.x + 4;
       const dinoRight = dino.x + 34;
@@ -362,10 +466,28 @@
 
       if (cactus.x + CACTUS_W < -20) {
         if (!cactus.cleared) return loseHeart('miss');
-        spawnCactus();
+        advanceAfterClear();
       }
     }
     updateStaffPosition();
+  }
+
+  function advanceAfterClear() {
+    cactus = null;
+    notesClearedThisLevel++;
+    if (notesClearedThisLevel >= NOTES_PER_LEVEL) {
+      nextLevel();
+    } else {
+      spawnCactus();
+    }
+  }
+
+  function nextLevel() {
+    level++;
+    notesClearedThisLevel = 0;
+    if (level > MAX_LEVEL) return finishGame(true);
+    updateHud();
+    spawnCactus();
   }
 
   function loseHeart(reason) {
@@ -387,15 +509,18 @@
     overlay.classList.add('active');
   }
 
-  function restart() {
-    overlay.classList.remove('active');
-    dino.y = GROUND_Y; dino.vy = 0; dino.jumping = false;
+  function startNewGame(diff) {
+    difficulty = diff;
     score = 0;
     hearts = 3;
     streak = 0;
     multiplier = 1;
     level = 1;
+    notesClearedThisLevel = 0;
+    dino.y = GROUND_Y; dino.vy = 0; dino.jumping = false;
+    overlay.classList.remove('active');
     updateHud();
+    showScreen('game');
     gameActive = true;
     spawnCactus();
   }
@@ -448,8 +573,9 @@
     flashKey(n);
     if (!gameActive || !cactus || cactus.cleared) return;
 
+    const diff = DIFFICULTIES[difficulty];
     const zoneEnd = dino.x + 34;
-    const zoneStart = zoneEnd + W * HIT_WINDOW;
+    const zoneStart = zoneEnd + W * diff.window;
     const inZone = cactus.x <= zoneStart && cactus.x + CACTUS_W >= zoneEnd;
     if (!inZone) return loseHeart('early');
 
@@ -460,24 +586,72 @@
       if (streak > 0 && streak % 5 === 0 && multiplier < 5) {
         multiplier = Math.min(5, multiplier + 0.5);
       }
-      score += Math.round(POINTS_PER_NOTE * multiplier);
+      score += Math.round(diff.points * multiplier);
       updateHud();
     } else {
       loseHeart('wrong');
     }
   }
 
+  // --- screens ---
+  function showScreen(name) {
+    document.getElementById('start-screen').classList.toggle('hidden', name !== 'start');
+    document.getElementById('difficulty-screen').classList.toggle('hidden', name !== 'difficulty');
+    document.getElementById('game-screen').classList.toggle('hidden', name !== 'game');
+    if (name !== 'game') {
+      gameActive = false;
+      overlay.classList.remove('active');
+      noteStaff.style.display = 'none';
+    }
+  }
+
+  function backToMenu() {
+    gameActive = false;
+    cactus = null;
+    noteStaff.style.display = 'none';
+    overlay.classList.remove('active');
+    showScreen('start');
+  }
+
+  function buildDifficultyPicker() {
+    const row = document.getElementById('diff-row');
+    row.innerHTML = '';
+    ['easy','normal','fast','crazy'].forEach(d => {
+      const btn = document.createElement('button');
+      btn.className = 'diff-btn';
+      btn.innerHTML = `<b>${DIFFICULTIES[d].name}</b><span>${DIFF_BLURBS[d]}</span>`;
+      btn.addEventListener('click', () => startNewGame(d));
+      row.appendChild(btn);
+    });
+  }
+
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     const k = e.key.toLowerCase();
-    if (KEY_MAP[k]) { e.preventDefault(); onPress(KEY_MAP[k]); }
+    if (KEY_MAP[k]) { e.preventDefault(); onPress(KEY_MAP[k]); return; }
+    if (e.key === 'Escape' && gameActive) { e.preventDefault(); backToMenu(); }
   });
   window.addEventListener('resize', updateStaffPosition);
-  overlayBtn.addEventListener('click', restart);
+  overlayBtn.addEventListener('click', backToMenu);
+
+  document.getElementById('btn-new').addEventListener('click', () => {
+    buildDifficultyPicker();
+    showScreen('difficulty');
+  });
+  document.getElementById('btn-continue').addEventListener('click', () => {
+    // filled in later
+  });
+  document.getElementById('btn-settings').addEventListener('click', () => {
+    // filled in later
+  });
+  document.getElementById('btn-scores').addEventListener('click', () => {
+    // filled in later
+  });
+  document.getElementById('diff-back').addEventListener('click', () => showScreen('start'));
 
   buildPiano();
   updateHud();
-  spawnCactus();
+  showScreen('start');
   loop();
 })();
 </script>
