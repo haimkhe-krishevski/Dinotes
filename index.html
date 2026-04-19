@@ -84,6 +84,34 @@
 
   .hint { font-size: 12px; color: #3a4a5a; opacity: 0.75; }
 
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    color: white;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px;
+    text-align: center;
+  }
+  .overlay.active { display: flex; }
+  .overlay .big { font-size: 32px; font-weight: 800; letter-spacing: 0.5px; }
+  .overlay .small { font-size: 14px; opacity: 0.85; }
+  .overlay button {
+    margin-top: 10px;
+    padding: 10px 22px;
+    font-size: 15px;
+    background: white;
+    color: var(--text);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
   @media (max-width: 600px) {
     .key { height: 120px; }
     h1 { font-size: 20px; }
@@ -95,6 +123,11 @@
   <div class="game-area">
     <canvas id="game" width="800" height="280"></canvas>
     <svg class="note-staff" id="note-staff" viewBox="0 0 90 90" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="overlay" id="overlay">
+      <div class="big" id="overlay-title">Game Over</div>
+      <div class="small" id="overlay-msg"></div>
+      <button id="overlay-btn">Play again</button>
+    </div>
   </div>
   <div class="piano" id="piano"></div>
   <div class="hint">keyboard: A S D F G H J K</div>
@@ -126,8 +159,16 @@
   const dino = { x: 80, y: GROUND_Y, vy: 0, jumping: false };
   let cactus = null;
   let frame = 0;
+  let gameActive = true;
+
+  // Hit zone: last 18% of canvas width before the dino's right edge.
+  const HIT_WINDOW = 0.18;
 
   const noteStaff = document.getElementById('note-staff');
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlay-title');
+  const overlayMsg = document.getElementById('overlay-msg');
+  const overlayBtn = document.getElementById('overlay-btn');
 
   function jump() {
     if (!dino.jumping) {
@@ -244,11 +285,39 @@
   }
 
   function update() {
+    if (!gameActive) return;
     if (cactus) {
       cactus.x -= CACTUS_SPEED;
-      if (cactus.x + CACTUS_W < -20) spawnCactus();
+
+      const dinoLeft = dino.x + 4;
+      const dinoRight = dino.x + 34;
+      const overlap = cactus.x < dinoRight && cactus.x + CACTUS_W > dinoLeft;
+      const onGround = dino.y >= GROUND_Y - 4;
+      if (!cactus.cleared && overlap && onGround) {
+        return gameOver('The cactus got you.');
+      }
+
+      if (cactus.x + CACTUS_W < -20) {
+        if (!cactus.cleared) return gameOver('You missed the note.');
+        spawnCactus();
+      }
     }
     updateStaffPosition();
+  }
+
+  function gameOver(reason) {
+    gameActive = false;
+    noteStaff.style.display = 'none';
+    overlayTitle.textContent = 'Game Over';
+    overlayMsg.textContent = reason;
+    overlay.classList.add('active');
+  }
+
+  function restart() {
+    overlay.classList.remove('active');
+    dino.y = GROUND_Y; dino.vy = 0; dino.jumping = false;
+    gameActive = true;
+    spawnCactus();
   }
 
   function draw() {
@@ -297,9 +366,18 @@
 
   function onPress(n) {
     flashKey(n);
-    if (cactus && n === cactus.note && !cactus.cleared) {
+    if (!gameActive || !cactus || cactus.cleared) return;
+
+    const zoneEnd = dino.x + 34;
+    const zoneStart = zoneEnd + W * HIT_WINDOW;
+    const inZone = cactus.x <= zoneStart && cactus.x + CACTUS_W >= zoneEnd;
+    if (!inZone) return gameOver('Too early.');
+
+    if (n === cactus.note) {
       cactus.cleared = true;
       jump();
+    } else {
+      gameOver('Wrong note.');
     }
   }
 
@@ -309,6 +387,7 @@
     if (KEY_MAP[k]) { e.preventDefault(); onPress(KEY_MAP[k]); }
   });
   window.addEventListener('resize', updateStaffPosition);
+  overlayBtn.addEventListener('click', restart);
 
   buildPiano();
   spawnCactus();
