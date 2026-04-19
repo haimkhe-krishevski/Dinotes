@@ -42,6 +42,11 @@
     height: auto;
     background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 68%, var(--ground) 68%, var(--ground-dark) 100%);
   }
+  .note-staff {
+    position: absolute;
+    pointer-events: none;
+    display: none;
+  }
 
   .piano {
     display: flex;
@@ -77,11 +82,7 @@
   .key .label { font-size: 18px; font-weight: 700; }
   .key .sub { font-size: 10px; color: rgba(0,0,0,0.55); margin-top: 4px; letter-spacing: 0.5px; }
 
-  .hint {
-    font-size: 12px;
-    color: #3a4a5a;
-    opacity: 0.75;
-  }
+  .hint { font-size: 12px; color: #3a4a5a; opacity: 0.75; }
 
   @media (max-width: 600px) {
     .key { height: 120px; }
@@ -93,9 +94,10 @@
   <h1>Dino Piano</h1>
   <div class="game-area">
     <canvas id="game" width="800" height="280"></canvas>
+    <svg class="note-staff" id="note-staff" viewBox="0 0 90 90" xmlns="http://www.w3.org/2000/svg"></svg>
   </div>
   <div class="piano" id="piano"></div>
-  <div class="hint">keyboard: A S D F G H J K · space to jump (debug)</div>
+  <div class="hint">keyboard: A S D F G H J K</div>
 
 <script>
 (() => {
@@ -112,11 +114,20 @@
   const KB_LABELS = ['A','S','D','F','G','H','J','K'];
   const SOLFEGE = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si', C5: 'Do' };
 
+  // SVG y for each note on a treble staff (8px line spacing, top line at y=20)
+  const STAFF_Y = { C: 60, D: 56, E: 52, F: 48, G: 44, A: 40, B: 36, C5: 32 };
+
   const GRAVITY = 0.9;
   const JUMP_V = -15;
+  const CACTUS_W = 22;
+  const CACTUS_H = 42;
+  const CACTUS_SPEED = 3.0;
 
   const dino = { x: 80, y: GROUND_Y, vy: 0, jumping: false };
+  let cactus = null;
   let frame = 0;
+
+  const noteStaff = document.getElementById('note-staff');
 
   function jump() {
     if (!dino.jumping) {
@@ -135,6 +146,39 @@
         dino.jumping = false;
       }
     }
+  }
+
+  function spawnCactus() {
+    const note = NOTES[Math.floor(Math.random() * 3)]; // for now C/D/E
+    cactus = { x: W + 40, note, cleared: false };
+    renderStaff(note);
+  }
+
+  function renderStaff(note) {
+    const y = STAFF_Y[note];
+    const lines = [];
+    for (let i = 0; i < 5; i++) {
+      lines.push(`<line x1="12" y1="${20 + i*8}" x2="78" y2="${20 + i*8}" stroke="#2c3e50" stroke-width="1"/>`);
+    }
+    const ledger = note === 'C'
+      ? `<line x1="38" y1="60" x2="58" y2="60" stroke="#2c3e50" stroke-width="1"/>` : '';
+    const clef = `<text x="14" y="54" font-size="28" font-family="serif" font-style="italic" font-weight="bold" fill="#2c3e50">𝄞</text>`;
+    const head = `<ellipse cx="52" cy="${y}" rx="6" ry="4.5" fill="#2c3e50" transform="rotate(-18 52 ${y})"/>`;
+    const stem = `<line x1="57.5" y1="${y-2}" x2="57.5" y2="${y-26}" stroke="#2c3e50" stroke-width="1.6"/>`;
+    const bg = `<rect x="2" y="2" width="86" height="86" rx="6" fill="#ffffff" fill-opacity="0.9" stroke="#2c3e50" stroke-width="1"/>`;
+    noteStaff.innerHTML = bg + lines.join('') + ledger + clef + head + stem;
+    noteStaff.style.display = 'block';
+  }
+
+  function updateStaffPosition() {
+    if (!cactus) { noteStaff.style.display = 'none'; return; }
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width / W;
+    const leftPx = (cactus.x + CACTUS_W / 2 - 45) * scaleX;
+    noteStaff.style.left = leftPx + 'px';
+    noteStaff.style.top = (8 * scaleX) + 'px';
+    noteStaff.style.width = (90 * scaleX) + 'px';
+    noteStaff.style.height = (90 * scaleX) + 'px';
   }
 
   function drawGround() {
@@ -185,15 +229,39 @@
     ctx.fillRect(x + 24, y - 28 - idleBob, 10, 6);
   }
 
+  function drawCactus() {
+    if (!cactus) return;
+    const x = cactus.x;
+    const topY = GROUND_Y - CACTUS_H;
+    ctx.fillStyle = '#2e7d32';
+    ctx.fillRect(x, topY, CACTUS_W, CACTUS_H);
+    ctx.fillRect(x - 7, topY + 10, 7, 4);
+    ctx.fillRect(x - 7, topY + 10, 4, 16);
+    ctx.fillRect(x + CACTUS_W, topY + 18, 7, 4);
+    ctx.fillRect(x + CACTUS_W + 3, topY + 6, 4, 20);
+    ctx.fillStyle = '#1b5e20';
+    ctx.fillRect(x + CACTUS_W - 4, topY + 2, 2, CACTUS_H - 4);
+  }
+
+  function update() {
+    if (cactus) {
+      cactus.x -= CACTUS_SPEED;
+      if (cactus.x + CACTUS_W < -20) spawnCactus();
+    }
+    updateStaffPosition();
+  }
+
   function draw() {
     ctx.clearRect(0, 0, W, H);
     drawGround();
+    drawCactus();
     drawDino();
   }
 
   function loop() {
     frame++;
     physics();
+    update();
     draw();
     requestAnimationFrame(loop);
   }
@@ -229,18 +297,21 @@
 
   function onPress(n) {
     flashKey(n);
-    // stub for now — gameplay wiring comes later
-    jump();
+    if (cactus && n === cactus.note && !cactus.cleared) {
+      cactus.cleared = true;
+      jump();
+    }
   }
 
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     const k = e.key.toLowerCase();
-    if (KEY_MAP[k]) { e.preventDefault(); onPress(KEY_MAP[k]); return; }
-    if (e.code === 'Space') { e.preventDefault(); jump(); }
+    if (KEY_MAP[k]) { e.preventDefault(); onPress(KEY_MAP[k]); }
   });
+  window.addEventListener('resize', updateStaffPosition);
 
   buildPiano();
+  spawnCactus();
   loop();
 })();
 </script>
