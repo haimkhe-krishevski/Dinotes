@@ -58,15 +58,98 @@
   const ctx = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
+  const GROUND_Y = Math.round(H * 0.72);
+
+  const GRAVITY = 0.9;
+  const JUMP_V = -15;
+
+  const dino = { x: 80, y: GROUND_Y, vy: 0, jumping: false };
+  let frame = 0;
+
+  function jump() {
+    if (!dino.jumping) {
+      dino.vy = JUMP_V;
+      dino.jumping = true;
+    }
+  }
+
+  function physics() {
+    if (dino.jumping) {
+      dino.vy += GRAVITY;
+      dino.y += dino.vy;
+      if (dino.y >= GROUND_Y) {
+        dino.y = GROUND_Y;
+        dino.vy = 0;
+        dino.jumping = false;
+      }
+    }
+  }
+
+  function drawGround() {
+    ctx.strokeStyle = '#5d4a2e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND_Y);
+    ctx.lineTo(W, GROUND_Y);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(93, 74, 46, 0.28)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 10; i++) {
+      const x = ((i * 90 - frame * 0.6) % W + W) % W;
+      ctx.beginPath();
+      ctx.moveTo(x, GROUND_Y + 10);
+      ctx.lineTo(x + 14, GROUND_Y + 10);
+      ctx.stroke();
+    }
+  }
+
+  function drawDino() {
+    const x = dino.x, y = dino.y;
+    const idleBob = dino.jumping ? 0 : Math.sin(frame * 0.25) * 0.6;
+
+    ctx.fillStyle = '#4a8a4a';
+    ctx.fillRect(x - 12, y - 32, 14, 10);
+
+    ctx.fillStyle = '#5a9f5a';
+    ctx.fillRect(x, y - 40 - idleBob, 34, 40 + idleBob);
+    ctx.fillRect(x + 20, y - 54 - idleBob, 30, 22);
+    ctx.fillRect(x + 44, y - 46 - idleBob, 10, 10);
+
+    ctx.fillStyle = 'white';
+    ctx.fillRect(x + 36, y - 50 - idleBob, 6, 6);
+    ctx.fillStyle = 'black';
+    ctx.fillRect(x + 38, y - 48 - idleBob, 3, 3);
+
+    ctx.fillStyle = '#4a8a4a';
+    const legStep = Math.floor(frame / 8) % 2;
+    if (!dino.jumping) {
+      ctx.fillRect(x + 4, y - 8, 8, 8 - legStep * 2);
+      ctx.fillRect(x + 22, y - 8, 8, 8 - (1 - legStep) * 2);
+    } else {
+      ctx.fillRect(x + 4, y - 10, 8, 6);
+      ctx.fillRect(x + 22, y - 10, 8, 6);
+    }
+    ctx.fillRect(x + 24, y - 28 - idleBob, 10, 6);
+  }
 
   function draw() {
     ctx.clearRect(0, 0, W, H);
+    drawGround();
+    drawDino();
   }
 
   function loop() {
+    frame++;
+    physics();
     draw();
     requestAnimationFrame(loop);
   }
+
+  // Temporary: space to test jump physics
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); jump(); }
+  });
 
   loop();
 })();
