@@ -42,6 +42,51 @@
     height: auto;
     background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-bottom) 68%, var(--ground) 68%, var(--ground-dark) 100%);
   }
+
+  .piano {
+    display: flex;
+    gap: 4px;
+    padding: 0 6px;
+    width: 100%;
+    max-width: 800px;
+    justify-content: center;
+  }
+  .key {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 100px;
+    height: 150px;
+    background: linear-gradient(180deg, #fff 0%, #f3f3f3 100%);
+    border: 2px solid var(--text);
+    border-radius: 0 0 8px 8px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 10px 4px 14px;
+    user-select: none;
+    transition: transform 0.05s;
+    box-shadow: 0 4px 0 #bfbfbf, 0 6px 10px rgba(0,0,0,0.1);
+  }
+  .key.pressed {
+    background: linear-gradient(180deg, #ffe066 0%, #ffd43b 100%);
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #bfbfbf;
+  }
+  .key .label { font-size: 18px; font-weight: 700; }
+  .key .sub { font-size: 10px; color: rgba(0,0,0,0.55); margin-top: 4px; letter-spacing: 0.5px; }
+
+  .hint {
+    font-size: 12px;
+    color: #3a4a5a;
+    opacity: 0.75;
+  }
+
+  @media (max-width: 600px) {
+    .key { height: 120px; }
+    h1 { font-size: 20px; }
+  }
 </style>
 </head>
 <body>
@@ -49,6 +94,8 @@
   <div class="game-area">
     <canvas id="game" width="800" height="280"></canvas>
   </div>
+  <div class="piano" id="piano"></div>
+  <div class="hint">keyboard: A S D F G H J K · space to jump (debug)</div>
 
 <script>
 (() => {
@@ -59,6 +106,11 @@
   const W = canvas.width;
   const H = canvas.height;
   const GROUND_Y = Math.round(H * 0.72);
+
+  const NOTES = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'C5'];
+  const KEY_MAP = { a: 'C', s: 'D', d: 'E', f: 'F', g: 'G', h: 'A', j: 'B', k: 'C5' };
+  const KB_LABELS = ['A','S','D','F','G','H','J','K'];
+  const SOLFEGE = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si', C5: 'Do' };
 
   const GRAVITY = 0.9;
   const JUMP_V = -15;
@@ -146,11 +198,49 @@
     requestAnimationFrame(loop);
   }
 
-  // Temporary: space to test jump physics
+  // --- piano ---
+  function buildPiano() {
+    const pianoEl = document.getElementById('piano');
+    pianoEl.innerHTML = '';
+    NOTES.forEach((n, i) => {
+      const key = document.createElement('div');
+      key.className = 'key';
+      key.dataset.note = n;
+      const label = document.createElement('div');
+      label.className = 'label';
+      label.textContent = SOLFEGE[n];
+      const sub = document.createElement('div');
+      sub.className = 'sub';
+      sub.textContent = KB_LABELS[i];
+      key.appendChild(label);
+      key.appendChild(sub);
+      key.addEventListener('click', () => onPress(n));
+      key.addEventListener('touchstart', (e) => { e.preventDefault(); onPress(n); }, { passive: false });
+      pianoEl.appendChild(key);
+    });
+  }
+
+  function flashKey(n) {
+    const el = document.querySelector(`.key[data-note="${n}"]`);
+    if (!el) return;
+    el.classList.add('pressed');
+    setTimeout(() => el.classList.remove('pressed'), 110);
+  }
+
+  function onPress(n) {
+    flashKey(n);
+    // stub for now — gameplay wiring comes later
+    jump();
+  }
+
   window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    const k = e.key.toLowerCase();
+    if (KEY_MAP[k]) { e.preventDefault(); onPress(KEY_MAP[k]); return; }
     if (e.code === 'Space') { e.preventDefault(); jump(); }
   });
 
+  buildPiano();
   loop();
 })();
 </script>
