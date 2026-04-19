@@ -297,10 +297,15 @@
 
   let score = 0;
   let hearts = 3;
+  let maxHearts = 3;
   let streak = 0;
   let multiplier = 1;
   let level = 1;
   let notesClearedThisLevel = 0;
+  let continueMode = false;
+  let heartLostBeforeL4 = false;
+  let l4BonusGiven = false;
+  let continueBonusesGiven = 0;
 
   const noteStaff = document.getElementById('note-staff');
   const overlay = document.getElementById('overlay');
@@ -486,14 +491,54 @@
     level++;
     notesClearedThisLevel = 0;
     if (level > MAX_LEVEL) return finishGame(true);
+
+    // New Game: give a bonus heart at level 4 if any heart was lost before then
+    if (!continueMode && !l4BonusGiven && level === 4 && heartLostBeforeL4 && hearts < maxHearts) {
+      hearts++;
+      l4BonusGiven = true;
+    }
+    // Continue mode: bonus heart every 2 levels, capped at 2
+    if (continueMode && continueBonusesGiven < 2 && level % 2 === 0 && hearts < maxHearts) {
+      hearts++;
+      continueBonusesGiven++;
+    }
+    // Checkpoint every 5 levels on entering L6, L11, L16
+    if ((level - 1) % 5 === 0 && level > 1) {
+      saveCheckpoint({ level, score, difficulty });
+    }
     updateHud();
     spawnCactus();
+  }
+
+  // --- storage ---
+  function loadCheckpoint() {
+    try {
+      const raw = localStorage.getItem('dinopiano-checkpoint');
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return null;
+  }
+
+  function saveCheckpoint(data) {
+    try { localStorage.setItem('dinopiano-checkpoint', JSON.stringify(data)); } catch (e) {}
+  }
+
+  function clearCheckpoint() {
+    try { localStorage.removeItem('dinopiano-checkpoint'); } catch (e) {}
+  }
+
+  function refreshContinueButton() {
+    const cp = loadCheckpoint();
+    const btn = document.getElementById('btn-continue');
+    btn.disabled = !cp;
+    btn.textContent = cp ? `Continue (Level ${cp.level})` : 'Continue';
   }
 
   function loseHeart(reason) {
     hearts--;
     streak = 0;
     multiplier = 1;
+    if (level < 4) heartLostBeforeL4 = true;
     cactus = null;
     noteStaff.style.display = 'none';
     updateHud();
@@ -504,8 +549,9 @@
   function finishGame(won) {
     gameActive = false;
     noteStaff.style.display = 'none';
+    if (won) clearCheckpoint();
     overlayTitle.textContent = won ? 'You won!' : 'Game Over';
-    overlayMsg.textContent = `Final score: ${score}`;
+    overlayMsg.textContent = `Final score: ${score} · Level ${level}`;
     overlay.classList.add('active');
   }
 
@@ -513,10 +559,38 @@
     difficulty = diff;
     score = 0;
     hearts = 3;
+    maxHearts = 3;
     streak = 0;
     multiplier = 1;
     level = 1;
     notesClearedThisLevel = 0;
+    continueMode = false;
+    heartLostBeforeL4 = false;
+    l4BonusGiven = false;
+    continueBonusesGiven = 0;
+    dino.y = GROUND_Y; dino.vy = 0; dino.jumping = false;
+    overlay.classList.remove('active');
+    updateHud();
+    showScreen('game');
+    gameActive = true;
+    spawnCactus();
+  }
+
+  function startContinue() {
+    const cp = loadCheckpoint();
+    if (!cp) return;
+    difficulty = cp.difficulty;
+    level = cp.level;
+    score = cp.score;
+    hearts = 1;
+    maxHearts = 3;
+    streak = 0;
+    multiplier = 1;
+    notesClearedThisLevel = 0;
+    continueMode = true;
+    heartLostBeforeL4 = false;
+    l4BonusGiven = false;
+    continueBonusesGiven = 0;
     dino.y = GROUND_Y; dino.vy = 0; dino.jumping = false;
     overlay.classList.remove('active');
     updateHud();
@@ -610,6 +684,7 @@
     cactus = null;
     noteStaff.style.display = 'none';
     overlay.classList.remove('active');
+    refreshContinueButton();
     showScreen('start');
   }
 
@@ -638,9 +713,7 @@
     buildDifficultyPicker();
     showScreen('difficulty');
   });
-  document.getElementById('btn-continue').addEventListener('click', () => {
-    // filled in later
-  });
+  document.getElementById('btn-continue').addEventListener('click', startContinue);
   document.getElementById('btn-settings').addEventListener('click', () => {
     // filled in later
   });
@@ -651,6 +724,7 @@
 
   buildPiano();
   updateHud();
+  refreshContinueButton();
   showScreen('start');
   loop();
 })();
